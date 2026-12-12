@@ -704,22 +704,86 @@ describe("the updater", () => {
     expect(cargo.match(/^tauri-plugin-updater = /gm)).toHaveLength(1);
   });
 
-  it("is linked only with the feature, and never into a phone's build", () => {
-    const tree = (...options: string[]) =>
-      execFileSync(
-        "cargo",
-        ["tree", "--manifest-path", "src-tauri/Cargo.toml", "--locked", "--edges", "normal,build", "--prefix", "none", ...options],
-        { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
-      );
-    const plugin = /^tauri-plugin-updater v/m;
-    const byDefault = tree("--target", "all");
-    expect(byDefault).toMatch(/^tauri v/m);
-    expect(byDefault).not.toMatch(plugin);
-    for (const phone of ["aarch64-apple-ios", "aarch64-linux-android"]) {
-      expect([phone, plugin.test(tree("--features", "updater", "--target", phone))]).toEqual([phone, false]);
+  // Without `cargo tree`: on a cold runner it fetched every crate of every target and took 76 s (#538). The manifest as
+  // cargo reads it (`cargo metadata --no-deps --offline`), Cargo.lock, and rustc's own cfg of each target prove the same.
+  // Each call takes well under a second once the toolchain is there. But the first `cargo` or `rustc` call goes through
+  // rustup, which on CI's frontend runner (no `rustup show`, no Rust cache) first downloads and installs the toolchain
+  // pinned in rust-toolchain.toml; `--offline` does not stop that. Another test file may be installing it at the same
+  // moment, holding rustup's lock. So each call gets 240 s, and the test 300 s: one install plus eight fast calls.
+  it("is linked only with the feature, and never into a phone's build", { timeout: 300_000 }, () => {
+    const run = (command: string, args: string[]) => execFileSync(command, args, { encoding: "utf8", timeout: 240_000 });
+    const metadata = JSON.parse(
+      run("cargo", ["metadata", "--no-deps", "--offline", "--format-version", "1", "--manifest-path", "src-tauri/Cargo.toml"]),
+    ) as {
+      packages: {
+        name: string;
+        features: Record<string, string[]>;
+        dependencies: { name: string; kind: string | null; optional: boolean; target: string | null }[];
+      }[];
+    };
+    expect(metadata.packages.map((p) => p.name)).toEqual(["peoples-chat"]);
+    const app = metadata.packages[0] ?? { name: "", features: {}, dependencies: [] };
+    const plugin = "tauri-plugin-updater";
+
+    // Nothing else in the build depends on the plugin: the app is the only package in Cargo.lock that lists it.
+    const dependents = read("src-tauri/Cargo.lock")
+      .split("\n[[package]]\n")
+      .filter((block) => new RegExp(`^ "${plugin}[ "]`, "m").test(block))
+      .map((block) => /^name = "([^"]+)"$/m.exec(block)?.[1]);
+    expect(dependents).toEqual([app.name]);
+
+    // The app has it once, as an optional normal dependency that only the feature `updater` turns on, and the default
+    // features do not reach that feature.
+    const entries = app.dependencies.filter((d) => d.name === plugin);
+    expect(entries.map(({ kind, optional }) => ({ kind, optional }))).toEqual([{ kind: null, optional: true }]);
+    const enables = (value: string) =>
+      value === `dep:${plugin}` || value === plugin || value.startsWith(`${plugin}/`) || value.startsWith(`${plugin}?/`);
+    expect(Object.entries(app.features).flatMap(([name, values]) => (values.some(enables) ? [name] : []))).toEqual(["updater"]);
+    const byDefault = new Set<string>();
+    const turnOn = (name: string) => {
+      if (byDefault.has(name)) return;
+      byDefault.add(name);
+      for (const value of app.features[name] ?? []) if (value in app.features) turnOn(value);
+    };
+    turnOn("default");
+    expect(byDefault).not.toContain("updater");
+
+    // Its platform condition, evaluated against the cfg rustc reports for each target.
+    const condition = entries[0]?.target ?? "";
+    expect(condition).toBe('cfg(not(any(target_os = "android", target_os = "ios")))');
+    const holds = (target: string) => {
+      const cfg = run("rustc", ["--print", "cfg", "--target", target]).split("\n").filter(Boolean);
+      const tokens = condition.match(/[A-Za-z_][A-Za-z0-9_]*|"[^"]*"|[()=,]/g) ?? [];
+      let at = 0;
+      const next = () => tokens[at++] ?? "";
+      const parse = (): boolean => {
+        const word = next();
+        if (["cfg", "all", "any", "not"].includes(word) && tokens[at] === "(") {
+          next();
+          const parts: boolean[] = [];
+          while (at < tokens.length && tokens[at] !== ")") {
+            parts.push(parse());
+            if (tokens[at] === ",") next();
+          }
+          next();
+          if (word === "all") return parts.every(Boolean);
+          if (word === "any") return parts.some(Boolean);
+          if (word === "not") return !parts[0];
+          return parts[0] ?? false;
+        }
+        if (tokens[at] === "=") {
+          next();
+          return cfg.includes(`${word}=${next()}`);
+        }
+        return cfg.includes(word);
+      };
+      return parse();
+    };
+    for (const phone of ["aarch64-apple-ios", "aarch64-apple-ios-sim", "aarch64-linux-android", "x86_64-linux-android"]) {
+      expect([phone, holds(phone)]).toEqual([phone, false]);
     }
     for (const computer of ["aarch64-apple-darwin", "x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu"]) {
-      expect([computer, plugin.test(tree("--features", "updater", "--target", computer))]).toEqual([computer, true]);
+      expect([computer, holds(computer)]).toEqual([computer, true]);
     }
   });
 
