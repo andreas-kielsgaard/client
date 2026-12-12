@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { App } from "../../../app/App";
 import { appScreens } from "../../../app/screens";
 import type { Account } from "../../../app/session";
-import type { CallLogEntry } from "../../../backend/backend";
+import type { CallLogEntry, Commands } from "../../../backend/backend";
 import { BackendProvider } from "../../../backend/context";
 import { createFakeBackend, type FakeBackend, fakePeople } from "../../../backend/fake";
 import { toasts } from "../../../ui";
@@ -42,9 +42,9 @@ function log() {
   ];
 }
 
-async function show(width: number, entries: CallLogEntry[] = log()): Promise<FakeBackend> {
+async function show(width: number, entries: CallLogEntry[] = log(), overrides: Partial<Commands> = {}): Promise<FakeBackend> {
   window.innerWidth = width;
-  const backend = createFakeBackend();
+  const backend = createFakeBackend(overrides);
   backend.calling.log(entries);
   render(
     <BackendProvider backend={backend}>
@@ -138,7 +138,8 @@ describe("the call log (1.7.1)", () => {
     expect(row("group").getByTestId("call-log-name").textContent).toBe("Weekend trip");
     expect(row("group").getByTestId("call-log-kind").textContent).toBe("Incoming group call");
     // Calls back in kind: a voice call with the handset, a video call with the camera; a group too, since the mesh (#1013).
-    expect(screen.getByTestId("call-back-out").getAttribute("aria-label")).toBe("Call Ana");
+    // They follow the back end's answer that the build can call, which can come after the rows (#534).
+    expect((await screen.findByTestId("call-back-out")).getAttribute("aria-label")).toBe("Call Ana");
     expect(screen.getByTestId("call-back-video-in").getAttribute("aria-label")).toBe("Call Ana");
     expect(screen.getByTestId("call-back-group").getAttribute("aria-label")).toBe("Call Weekend trip");
     expect(screen.getByRole("button", { name: "New call" })).toBeTruthy();
@@ -235,7 +236,9 @@ describe("a call's page and the pane (2.1.6)", () => {
     const details = await screen.findByTestId("call-details");
     expect(details.getAttribute("data-group")).toBe(DIRECT);
     expect(within(details).getByTestId("call-details-name").textContent).toBe("Ana");
-    for (const id of ["call-details-voice", "call-details-video", "call-details-message"]) expect(within(details).getByTestId(id)).toBeTruthy();
+    // Voice and Video follow the back end's answer that the build can call, which can come after the pane (#534).
+    for (const id of ["call-details-voice", "call-details-video", "call-details-message"])
+      expect(await within(details).findByTestId(id)).toBeTruthy();
     const recent = within(details).getByTestId("call-recent");
     await waitFor(() => expect(within(recent).getAllByRole("listitem")).toHaveLength(3));
     expect(within(recent).getByTestId("call-recent-out").textContent).toContain("Outgoing voice call");
@@ -244,6 +247,19 @@ describe("a call's page and the pane (2.1.6)", () => {
     expect(within(recent).getByTestId("call-recent-video-in").textContent).toContain("41 min");
     expect(within(recent).getByTestId("call-recent-missed").textContent).toContain("Missed voice call");
     expect(within(recent).queryByTestId("call-recent-group")).toBeNull();
+  });
+
+  it("adds Voice and Video to the pane once the back end says the build can call (#534)", async () => {
+    // A slow runner, or a slow back end: the pane and its Message are there before the answer.
+    let answer: (available: boolean) => void = () => undefined;
+    const later = new Promise<boolean>((resolve) => (answer = resolve));
+    await show(1280, log(), { callsAvailable: () => later });
+    const details = await screen.findByTestId("call-details");
+    expect(within(details).getByTestId("call-details-message")).toBeTruthy();
+    expect(within(details).queryByTestId("call-details-voice")).toBeNull();
+    await act(async () => answer(true));
+    expect(await within(details).findByTestId("call-details-voice")).toBeTruthy();
+    expect(within(details).getByTestId("call-details-video")).toBeTruthy();
   });
 
   it("opens a row's chat in the pane; a group's has Voice, Video and Message, a group call since the mesh (#1013)", async () => {
