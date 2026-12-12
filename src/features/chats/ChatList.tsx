@@ -75,10 +75,11 @@ export function ChatList({ collapsed, firstSteps = {} }: ListProps) {
   }
 }
 
-/** Where a chat's menu is: at the pointer on a desktop. */
+/** Where a chat's menu is: at the pointer on a desktop, by the row or button it belongs to. */
 interface OpenMenu {
   id: string;
   at: { x: number; y: number };
+  anchor: Element | null;
 }
 
 /**
@@ -367,17 +368,18 @@ function useRowActions({
     const title = titleOf(chat, t);
     const working = busy.has(id);
     const selected = items.chats === id;
-    const showMenu = (at: { x: number; y: number }) => {
+    const showMenu = (at: { x: number; y: number }, anchor: Element | null = null) => {
       if (working || menuActions(chat, options(chat)).length === 0) return;
       setSwiped(null);
-      setMenu({ id, at });
+      setMenu({ id, at, anchor });
     };
     const onContextMenu = (event: MouseEvent) => {
       event.preventDefault();
       // The keyboard's menu key has no place of its own.
-      const box = event.currentTarget.getBoundingClientRect();
+      const row = event.currentTarget;
+      const box = row.getBoundingClientRect();
       const byKey = event.clientX === 0 && event.clientY === 0;
-      showMenu(byKey ? { x: box.left + 24, y: box.bottom - 8 } : { x: event.clientX, y: event.clientY });
+      showMenu(byKey ? { x: box.left + 24, y: box.bottom - 8 } : { x: event.clientX, y: event.clientY }, row);
     };
     return (
       <SwipeRow
@@ -422,8 +424,9 @@ function useRowActions({
                   else moreButtons.current.delete(id);
                 }}
                 onClick={() => {
-                  const box = moreButtons.current.get(id)?.getBoundingClientRect();
-                  showMenu({ x: box?.left ?? 0, y: box?.bottom ?? 0 });
+                  const button = moreButtons.current.get(id) ?? null;
+                  const box = button?.getBoundingClientRect();
+                  showMenu({ x: box?.left ?? 0, y: box?.bottom ?? 0 }, button);
                 }}
               />
             </span>
@@ -442,7 +445,7 @@ function useRowActions({
   };
   const overlays = (
     <>
-      {shared && menu && (phone ? <ChatActionSheet {...shared} /> : <ChatContextMenu {...shared} at={menu.at} />)}
+      {shared && menu && (phone ? <ChatActionSheet {...shared} /> : <ChatContextMenu {...shared} at={menu.at} anchor={menu.anchor} />)}
       {muting && (
         <MutePicker
           title={muting.title}

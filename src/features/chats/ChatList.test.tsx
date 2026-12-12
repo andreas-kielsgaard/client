@@ -708,6 +708,33 @@ describe("the actions", () => {
     await waitFor(() => expect(titles()).not.toContain(chatId(4)));
   });
 
+  // #537: a right-click on a row below the fold scrolls it into view, and the browser may tell of that scroll after the
+  // menu opened. Only a scroll that moves the row closes the menu.
+  it("stay open through a scroll that does not move the row, and close on one that does", async () => {
+    show(designChats());
+    await openMenu(4);
+    const scroller = screen.getByTestId("chat-scroller");
+    fireEvent.scroll(scroller);
+    expect(screen.getByTestId("chat-menu")).toBeTruthy();
+    const rowBox = (await row(4)).parentElement;
+    if (!rowBox) throw new Error("no row");
+    rowBox.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: -40, width: 280, height: 64 });
+    fireEvent.scroll(scroller);
+    await waitFor(() => expect(screen.queryByTestId("chat-menu")).toBeNull());
+  });
+
+  it("close the ⋯ button's menu on a scroll that moves the button", async () => {
+    show(designChats());
+    const more = await screen.findByTestId(`more-${chatId(4)}`);
+    fireEvent.click(more);
+    const scroller = screen.getByTestId("chat-scroller");
+    fireEvent.scroll(scroller);
+    expect(screen.getByTestId("chat-menu")).toBeTruthy();
+    more.getBoundingClientRect = () => DOMRect.fromRect({ x: 240, y: -40, width: 32, height: 32 });
+    fireEvent.scroll(scroller);
+    await waitFor(() => expect(screen.queryByTestId("chat-menu")).toBeNull());
+  });
+
   it("mark the unread messages of a chat as read, through its last message", async () => {
     show(designChats());
     const familien = await row(2);

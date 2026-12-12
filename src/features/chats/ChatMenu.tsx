@@ -42,8 +42,19 @@ export function ChatActionSheet({ title, actions, onAction, onClose }: MenuProps
 
 const edge = 8;
 
-/** Escape, Tab, a press elsewhere, a scroll or a resize closes it. The focus goes back to what had it. */
-export function ChatContextMenu({ title, actions, at, onAction, onClose }: MenuProps & { at: { x: number; y: number } }) {
+/**
+ * Escape, Tab, a press elsewhere, a scroll that moves its row, or a resize closes it. The focus goes back to what had it.
+ * A scroll from before it opened does not: the list brought the row into view, and the browser told of it a frame late,
+ * after the press (#537). The row has not moved since.
+ */
+export function ChatContextMenu({
+  title,
+  actions,
+  at,
+  anchor,
+  onAction,
+  onClose,
+}: MenuProps & { at: { x: number; y: number }; anchor: Element | null }) {
   const t = useT();
   const menu = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<{ left: number; top: number }>();
@@ -78,17 +89,23 @@ export function ChatContextMenu({ title, actions, at, onAction, onClose }: MenuP
     const outside = (event: Event) => {
       if (!menu.current?.contains(event.target as Node)) close();
     };
+    const from = anchor?.getBoundingClientRect();
+    const scrolled = (event: Event) => {
+      const now = anchor?.getBoundingClientRect();
+      if (from && now && now.top === from.top && now.left === from.left) return;
+      outside(event);
+    };
     document.addEventListener("pointerdown", outside, true);
-    document.addEventListener("scroll", outside, true);
+    document.addEventListener("scroll", scrolled, true);
     window.addEventListener("resize", close);
     window.addEventListener("blur", close);
     return () => {
       document.removeEventListener("pointerdown", outside, true);
-      document.removeEventListener("scroll", outside, true);
+      document.removeEventListener("scroll", scrolled, true);
       window.removeEventListener("resize", close);
       window.removeEventListener("blur", close);
     };
-  }, []);
+  }, [anchor]);
 
   const onKeyDown = (event: KeyboardEvent) => {
     const items = [...(menu.current?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? [])];
