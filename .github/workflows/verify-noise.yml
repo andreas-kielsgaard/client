@@ -2,6 +2,9 @@ name: Verify
 
 # Linux, not macOS: GitHub's macOS runners are short on capacity, and agents verify on a Mac already.
 # On the pull request only: it guards main, and the push after the merge would test the same code again (Brian, 2026-12-11).
+# What `npm run verify` (scripts/verify.sh) runs, split over parallel jobs (Brian, 2026-12-12): on one runner the whole
+# suite took about two hours and hit the job limit in the browser tests. Rust, the front end and the browser tests in four
+# shards run side by side; the job `verify` at the end is the check main requires, and passes only when they all did.
 on:
   pull_request:
     branches: [main]
@@ -17,17 +20,20 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  verify:
-    name: verify
+  # A pull request that changes only the root documents (README.md, CHANGELOG.md, ...) or design/assets/ gets the
+  # TypeScript checks and unit tests, which read those files, and not the app's build (Brian, 2026-12-07: a README
+  # change should not need the whole build). Everything else gets every layer.
+  scope:
+    name: scope
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 5
+    outputs:
+      ready: ${{ steps.scaffold.outputs.ready }}
+      full: ${{ steps.scaffold.outputs.full }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      # A pull request that changes only the root documents (README.md, CHANGELOG.md, ...) or design/assets/ gets the
-      # TypeScript checks and unit tests, which read those files, and not the app's build (Brian, 2026-12-07: a README
-      # change should not need the whole build). Everything else, and every push to main, gets `npm run verify`.
       - name: Nothing to verify before the scaffold, and how much to verify
         id: scaffold
         run: |
@@ -41,8 +47,17 @@ jobs:
           echo "ready=true" >> "$GITHUB_OUTPUT"
           echo "full=$full" >> "$GITHUB_OUTPUT"
           echo "full verify: $full"
-      - if: steps.scaffold.outputs.full == 'true'
-        run: |
+
+  # verify.sh's Setup, Rust format, Rust clippy and Rust tests.
+  rust:
+    name: rust
+    needs: scope
+    if: needs.scope.outputs.full == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libdbus-1-dev clang
           # A screen for the tests that open a real web view (src-tauri/tests/dispatch_stack.rs): the runner has none.
@@ -51,20 +66,79 @@ jobs:
           wget -qO- https://apt.llvm.org/llvm.sh | sudo bash -s 21
           echo "CC=clang-21" >> "$GITHUB_ENV"
           echo "CXX=clang++-21" >> "$GITHUB_ENV"
-      - if: steps.scaffold.outputs.ready == 'true'
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
           cache: npm
-      - if: steps.scaffold.outputs.full == 'true'
-        run: rustup show
-      - if: steps.scaffold.outputs.full == 'true'
-        uses: swatinem/rust-cache@v2
+      - run: rustup show
+      - uses: swatinem/rust-cache@v2
         with:
           workspaces: src-tauri -> target
-      - if: steps.scaffold.outputs.ready == 'true'
-        run: npm ci
-      - if: steps.scaffold.outputs.full == 'true'
-        run: xvfb-run -a npm run verify
-      - if: steps.scaffold.outputs.ready == 'true' && steps.scaffold.outputs.full != 'true'
-        run: npm run check && npm run test
+      - run: npm ci
+      - run: scripts/setup.sh
+      # Through with-tools, as `npm run verify` is: it puts .tools/ (Odin, from setup.sh) on the PATH.
+      - run: node scripts/with-tools.ts cargo fmt --all --check --manifest-path src-tauri/Cargo.toml
+      - run: node scripts/with-tools.ts cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+      - run: xvfb-run -a npm run test:rust
+
+  # verify.sh's Type check, Front-end tests and Front-end build (the last only for a full verify).
+  frontend:
+    name: frontend
+    needs: scope
+    if: needs.scope.outputs.ready == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm run test
+      - if: needs.scope.outputs.full == 'true'
+        run: npm run build
+
+  # verify.sh's Browser tests: all four width and theme projects, in four shards.
+  browser:
+    name: browser (${{ matrix.shard }}/4)
+    needs: scope
+    if: needs.scope.outputs.full == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      - run: npm run test:browser -- --shard=${{ matrix.shard }}/4
+
+  # The check main requires: every job above passed, or was left out because the pull request changes only documents.
+  verify:
+    name: verify
+    needs: [scope, rust, frontend, browser]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          SCOPE: ${{ needs.scope.result }}
+          READY: ${{ needs.scope.outputs.ready }}
+          FULL: ${{ needs.scope.outputs.full }}
+          RUST: ${{ needs.rust.result }}
+          FRONTEND: ${{ needs.frontend.result }}
+          BROWSER: ${{ needs.browser.result }}
+        run: |
+          echo "scope=$SCOPE ready=$READY full=$FULL rust=$RUST frontend=$FRONTEND browser=$BROWSER"
+          [[ "$SCOPE" == success ]] || exit 1
+          [[ "$READY" == true ]] || exit 0
+          [[ "$FRONTEND" == success ]] || exit 1
+          [[ "$FULL" == true ]] || exit 0
+          [[ "$RUST" == success && "$BROWSER" == success ]]
