@@ -98,6 +98,19 @@ test("a group that was left ends its menu with Delete chat", async ({ page }, te
   await shot(page, "menu-left-group", testInfo);
 });
 
+// #537: the profile at the top of the sidebar (#529) put chat 8 under the fold of a desktop, so the right-click scrolls
+// the list first, and Chromium may tell of that scroll after the menu opened. Here that late event is sent on purpose.
+test("a scroll told after the menu opened leaves it open; one that moves the row closes it", async ({ page }, testInfo) => {
+  test.skip(!isDesktop(testInfo), "A phone has the sheet.");
+  const items = await menuOf(page, 8, testInfo);
+  await page.getByTestId("chat-scroller").dispatchEvent("scroll");
+  await expect(items.last()).toHaveText("Delete chat");
+  await page.getByTestId("chat-scroller").evaluate((scroller) => {
+    scroller.scrollTop = 0;
+  });
+  await expect(page.getByTestId("chat-menu")).toHaveCount(0);
+});
+
 test("the swipes offer Delete for a chat of two and Leave for a group", async ({ page }, testInfo) => {
   test.skip(isDesktop(testInfo), "A desktop has the context menu.");
   await swipeAside(page, 2);
