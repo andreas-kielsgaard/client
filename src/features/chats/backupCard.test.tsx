@@ -103,15 +103,19 @@ describe("when the list offers the backup", () => {
     );
     expect(within(card).getByTestId("backup-card-back-up").textContent).toBe("Back up");
     expect(within(card).getByTestId("backup-card-dismiss").textContent).toBe("Not now");
+    // The card stores its offer in an effect after it is drawn (#541): wait for that, then see that it stays one.
+    // Shown, once, though strict mode draws it twice.
+    await waitFor(() => expect(backupOf(self.accountIdHex).offered).toHaveLength(1));
+    await settle();
     const record = backupOf(self.accountIdHex);
     expect(record.realChatAt).toBeTypeOf("number");
-    // Shown, once, though strict mode draws it twice.
     expect(record.offered).toHaveLength(1);
   });
 
   it("is not shown again on the next start within the week, and once more after it", async () => {
     show(chats("Hi"));
     await screen.findByTestId("backup-card");
+    await waitFor(() => expect(backupOf(self.accountIdHex).offered).toHaveLength(1));
     cleanup();
 
     show(chats("Hi"));
@@ -125,6 +129,8 @@ describe("when the list offers the backup", () => {
     vi.spyOn(Date, "now").mockReturnValue((first ?? 0) + OFFER_AGAIN_AFTER_MS + 1);
     show(chats("Hi"));
     await screen.findByTestId("backup-card");
+    await waitFor(() => expect(backupOf(self.accountIdHex).offered).toHaveLength(2));
+    await settle();
     expect(backupOf(self.accountIdHex).offered).toHaveLength(2);
     cleanup();
 
