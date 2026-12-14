@@ -462,6 +462,9 @@ out by accident. No Play in-app updates (the same answer): Play updates the app.
 - `release-stable` runs only on a tag (reference: every run), also waits for `build-android`, and runs when a store job was
   skipped, but not when one failed. It requires the tag to exist (`--verify-tag`). Its text names only the store uploads
   that happened.
+- The signed APK is attached as `peoples.chat-android-arm64.apk` (Gradle names it `app-universal-release.apk`). The name is the
+  same on every release, so the website can link `releases/latest/download/peoples.chat-android-arm64.apk` (Brian,
+  2026-12-14). The App Bundle keeps Gradle's name.
 
 ### Release skill
 
