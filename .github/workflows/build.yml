@@ -867,6 +867,13 @@ jobs:
           pattern: symbols-*
           merge-multiple: false
 
+      # One name for the APK on every release, so the website can link releases/latest/download/peoples.chat-android-arm64.apk
+      # (Brian, 2026-12-14). The App Bundle keeps Gradle's name: only Google Play reads it.
+      - name: Name the Android APK
+        run: |
+          apk=$(find artifacts/android-build -name 'app-universal-release.apk' | head -1)
+          if [[ -n "$apk" ]]; then mv "$apk" artifacts/android-build/peoples.chat-android-arm64.apk; fi
+
       - name: Display artifacts structure
         run: find artifacts artifacts-symbols -type f | head -80
 

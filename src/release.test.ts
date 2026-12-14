@@ -282,6 +282,17 @@ describe("build.yml", () => {
     expect((upload as { with?: Record<string, string> } | undefined)?.with?.packageName).toBe(identifier(join(import.meta.dirname, ".."), "android"));
   });
 
+  it("attaches the APK under one name for every release, so the website can link the latest one", () => {
+    const steps = job("release-stable").steps;
+    const names = steps.map(({ name }) => name);
+    const rename = steps.find(({ name }) => name === "Name the Android APK") as Step & { run: string };
+    expect(rename.run).toContain("-name 'app-universal-release.apk'");
+    expect(rename.run).toContain("artifacts/android-build/peoples.chat-android-arm64.apk");
+    expect(names.indexOf("Name the Android APK")).toBeGreaterThan(names.indexOf("Download Android artifacts"));
+    expect(names.indexOf("Name the Android APK")).toBeLessThan(names.indexOf("Create stable release"));
+    expect(read("docs/release/README.md")).toContain("`releases/latest/download/peoples.chat-android-arm64.apk`");
+  });
+
   it("rolls internal-track Play uploads out at once, other tracks stay drafts", () => {
     const upload = job("upload-play").steps.find(({ uses }) => uses?.startsWith("r0adkll/upload-google-play@")) as Step & { with: { track: string; status: string } };
     const play = (vars: Record<string, string>) => ({ track: evaluate(upload.with.track, vars), status: evaluate(upload.with.status, vars) });
