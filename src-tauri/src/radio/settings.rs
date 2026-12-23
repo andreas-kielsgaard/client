@@ -274,6 +274,7 @@ pub enum PowerChoice {
 }
 
 /// The power for the band of `preset` in `country`, from the radio's own `own`: never a contact's or a community's.
+/// Left out on purpose: how much power is legal depends on the band and country this radio is used in, not on theirs.
 pub fn suggested_power(country: &Country, preset: Preset, own: u8) -> (u8, PowerChoice) {
     match band_maximum(country, preset).flatten() {
         Some(max) if f64::from(own) <= max => (own, PowerChoice::Kept),

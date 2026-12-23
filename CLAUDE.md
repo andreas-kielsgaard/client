@@ -4,10 +4,16 @@ A private messenger for iOS, Android, macOS, Windows and Linux, translated from 
 TypeScript and Rust on MDK (`marmot-app`, v0.22.0). Read [README.md](README.md) and [NOTICE.md](NOTICE.md).
 
 ## Rules
-- Start from scratch: take nothing from `main` or any other peoples.chat code.
-- Behaviour follows White Noise (`~/factory/repos/marmot-protocol/`, map in `~/factory/design/WHITENOISE-MAP.md`).
-  Looks and layout follow the design (`~/factory/design/INVENTORY.md` and `project/`).
-  Where they disagree, do what White Noise does and list it under `## Differences` in the PR.
+- `main` is this app since 2026-12-05 (#260). The earlier proof of concept is only in git history: take code from it only
+  when Brian says so, as for the radio.
+- Behaviour starts from White Noise (`~/factory/repos/marmot-protocol/`, map in `~/factory/design/WHITENOISE-MAP.md`).
+  Looks, layout and wording follow the design (`~/factory/design/INVENTORY.md` and `project/`), as the UI review of
+  2026-12-08 revised it. `docs/invite-links.md` wins over the review.
+  Where White Noise and the design disagree, follow the design, unless White Noise's behaviour is needed to stay
+  compatible with other Marmot apps. List each difference, and why, under `## Differences` in the PR.
+- Decisions already made, with their reasons, are in `docs/designs/DECISIONS.md`. Don't reopen them without a new reason.
+- The code is the truth about what the app does. Don't add Markdown that describes it. A choice that looks like a mistake
+  but is deliberate gets a test, or a comment beside the code that gives the reason.
 - Every screen works at phone width (390 px) and desktop width (1280 px), in light and dark.
 - No White Noise name, logo or artwork. The launcher icon is in `design/assets/`; the in-app logo is the design's.
 - Translated files start with `SPDX-License-Identifier: AGPL-3.0-only` and a line naming their White Noise source file.

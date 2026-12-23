@@ -20,7 +20,8 @@
 //!   radio can send to it and read what it sends without having heard it first. Only the app's own entries are renamed
 //!   or taken off. Nothing goes on the air.
 //!
-//! Only a chat of exactly the account and its contact gets a record: never a group.
+//! Only a chat of exactly the account and its contact gets a record: never a group, not even for a member who is also a
+//! contact. This is a privacy rule, not unfinished work (docs/designs/DECISIONS.md, "Radio").
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
