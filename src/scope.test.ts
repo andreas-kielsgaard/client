@@ -1,48 +1,48 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// No White Noise source: checks #387. The task list moved to GitHub; docs/scope.md keeps the one section of the old plan
-// that records decisions, word for word, and nothing in the repository points at the removed files any more. #390 takes
-// invite links and note to self out of its "later" line, after Brian's answers of 2026-12-09.
+// No White Noise source: checks #387. The task list moved to GitHub; docs/scope.md keeps what is later or out of scope,
+// and nothing in the repository points at the removed plan any more. #390 took invite links and note to self out of the
+// "later" list, and on 2026-12-22 the rest of the list was brought in line with docs/designs/DECISIONS.md.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-/** The section "Later, not planned yet" as the old plan had it on 2026-12-09 (its lines 458 to 465). */
+/** The section "Later, not planned yet", as it was brought up to date on 2026-12-22. */
 const later = `## Later, not planned yet
 
-- From White Noise: backups, signing with a remote signer (NIP-46), forwarding and link previews, actions on notifications,
-  threads, chat folders, audit log, updater and release.
-- In the design only, later (Brian, 2026-12-02): radio (from the earlier client, once the core app is ready), guardian
-  recovery and keyless linking (after the research is reviewed), invite links, group calls, receipts and typing, note to self.
-- Needs an outside service, out of scope for now: signing keys and store accounts, push server and keys, TURN, GIF search.
-- Dropped: verifying a contact, group permissions.
+- From White Noise: backups, audit log.
+- After a review or an answer: guardian recovery (after the security review), group links, receipts and typing.
+- Radio: Meshtastic, and radio in groups.
+- Calls: groups larger than four, and an "always relay calls" setting.
+- Needs an outside service or a key: push server and keys, TURN, the updater's signing key, GIF search.
+- Dropped: verifying a contact, group permissions, chat folders.
 `;
-
-/** The same section after Brian's answers of 2026-12-09 (#390): invite links and note to self are no longer "later". */
-const laterNow = later.replace(
-  "guardian\n  recovery and keyless linking (after the research is reviewed), invite links, group calls, receipts and typing, note to self.",
-  "guardian\n  recovery and keyless linking (after the research is reviewed), group calls, receipts and typing.",
-);
 
 describe("docs/scope.md", () => {
   const scope = readFileSync("docs/scope.md", "utf8");
+  const section = scope.slice(scope.indexOf("## Later, not planned yet")).toLowerCase();
 
-  it("holds the old plan's section 'Later, not planned yet', less the two items brought forward on 2026-12-09", () => {
-    expect(laterNow).not.toBe(later);
-    expect(scope.endsWith(`\n${laterNow}`)).toBe(true);
+  it("ends with the section 'Later, not planned yet', as last decided", () => {
+    expect(scope.endsWith(`\n${later}`)).toBe(true);
   });
 
   it("no longer has invite links or note to self as later (#390)", () => {
-    const section = scope.slice(scope.indexOf("## Later, not planned yet"));
-    expect(section.toLowerCase()).not.toContain("invite links");
-    expect(section.toLowerCase()).not.toContain("note to self");
+    expect(section).not.toContain("invite links");
+    expect(section).not.toContain("note to self");
+  });
+
+  it("no longer has what is in the app as later", () => {
+    for (const built of ["keyless linking", "nip-46", "forwarding", "link previews", "actions on notifications", "threads"]) {
+      expect(section).not.toContain(built);
+    }
   });
 
   it("says where it came from, when that was removed, and what changed since", () => {
-    const head = scope.slice(0, scope.indexOf(laterNow));
+    const head = scope.slice(0, scope.indexOf(later));
     expect(head).toContain("`plan.md` in this folder");
     expect(head).toContain("removed on 2026-12-09");
-    expect(head).toContain("on 2026-12-09 Brian brought invite links and note to self into the UI spec's first cards (#389)");
+    expect(head).toContain("On 2026-12-09 Brian brought invite links and note to self into the UI spec's first cards (#389)");
     expect(head).toContain("[invite-protocol.md](invite-protocol.md)");
+    expect(head).toContain("[designs/DECISIONS.md](designs/DECISIONS.md)");
   });
 });
 

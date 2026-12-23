@@ -270,6 +270,9 @@ impl<R: Relays> Knocked<R> {
 
 /// The rows the Source offers (6.4): its own three emoji and two decoys, in random order. Answers the rows and where
 /// the right one is. The decoys never repeat an emoji of the real row, and differ from each other.
+///
+/// Picking a row is the defence against someone who photographed the code and scanned it first. Keep it, and don't make
+/// it a Yes/No question, which people answer out of habit (docs/designs/DECISIONS.md, "Identity, devices and recovery").
 pub fn rows(real: [u8; 3]) -> ([[u8; 3]; 3], usize) {
     let mut decoys: Vec<[u8; 3]> = Vec::with_capacity(2);
     while decoys.len() < 2 {
