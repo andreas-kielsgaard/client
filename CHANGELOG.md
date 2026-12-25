@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.1.14] - 2026-12-25
+
+Back works on Android after you reopen the app.
+
+### Fixed
+- Android: the back gesture and back button go to the previous screen, or close what is open over it, also after the app was closed and opened again while it stayed connected in the background. Before, back left the app from every screen.
+- Android: back no longer leaves the app after it has gone one step back in a screen of several steps, such as signing in.
+
+### Known limits
+- As in 0.1.13: an iPhone keeps the radio only while peoples.chat is open; push notifications are not in release builds yet; calls are off by default and have no relay (TURN), and the Windows app has no calls.
+
 ## [0.1.13] - 2026-12-12
 
 Switching profiles in one tap.
