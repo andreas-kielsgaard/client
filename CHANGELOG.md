@@ -2,7 +2,10 @@
 
 ## [0.1.14] - 2026-12-25
 
-Back works on Android after you reopen the app.
+Back on Android goes where you expect.
+
+### Changed
+- On a phone, back goes from Calls to Chats, and from a chosen filter such as Groups or Missed to All, before it leaves the app.
 
 ### Fixed
 - Android: the back gesture and back button go to the previous screen, or close what is open over it, also after the app was closed and opened again while it stayed connected in the background. Before, back left the app from every screen.
